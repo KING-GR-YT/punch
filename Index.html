@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#10131b">
+<title>Clock</title>
+<link rel="manifest" href="manifest.json">
+<style>
+:root{--bg:#0b0e14;--card:#151a24;--card2:#1c2330;--text:#f4f6fb;--muted:#9ba5b5;--line:#2a3342;--yellow:#ffd43b;--green:#28d17c;--red:#ff626d;--blue:#70a7ff}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at top,#202331 0,#0b0e14 48%);color:var(--text);font-family:Arial,Helvetica,sans-serif;min-height:100vh}
+.wrap{max-width:900px;margin:0 auto;padding:24px 16px 50px}
+header{text-align:center;margin:10px 0 24px}
+h1{margin:0;color:var(--yellow);font-size:clamp(28px,6vw,42px);letter-spacing:1px}
+.sub{color:var(--muted);margin-top:8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:20px;margin:16px 0;box-shadow:0 12px 30px #0003}
+.clock{text-align:center;padding:28px 12px}
+#time{font-size:clamp(42px,10vw,66px);font-weight:800;letter-spacing:2px;font-variant-numeric:tabular-nums}
+#date{margin-top:8px;color:var(--muted);font-size:16px}
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:24px}
+button{border:0;border-radius:12px;padding:14px 16px;font-size:16px;font-weight:700;cursor:pointer;transition:transform .12s,opacity .12s}
+button:active{transform:scale(.98)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.in{background:var(--green);color:#07160e}.out{background:var(--red);color:#23070a}
+.secondary{background:var(--card2);border:1px solid var(--line);color:var(--text)}
+.export{background:var(--yellow);color:#171300}
+.topline{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h2{font-size:19px;margin:0 0 14px}
+.sync{font-size:12px;color:var(--muted)}.sync b{color:var(--yellow)}
+.day{margin-top:18px}.day:first-child{margin-top:0}
+.day-title{font-size:14px;color:var(--yellow);font-weight:700;padding-bottom:9px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.entry{display:flex;align-items:center;gap:12px;padding:12px 2px;border-bottom:1px solid #ffffff10}
+.entry:last-child{border-bottom:0}
+.pill{min-width:54px;text-align:center;padding:6px 9px;border-radius:8px;font-size:12px;font-weight:800}
+.pill.IN{background:#28d17c20;color:var(--green)}.pill.OUT{background:#ff626d20;color:var(--red)}
+.entry-info{flex:1;min-width:0}.entry-time{font-weight:700}.entry-meta{font-size:12px;color:var(--muted);margin-top:4px}
+.entry-actions{display:flex;gap:6px}.entry-actions button{font-size:12px;padding:8px 10px}
+.edit{background:#70a7ff20;color:var(--blue)}.delete{background:#ff626d20;color:var(--red)}
+.empty{text-align:center;color:var(--muted);padding:28px 10px}
+.note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:12px}
+.install{display:none}
+@media(max-width:520px){.wrap{padding:16px 12px 36px}.card{padding:16px}.entry{flex-wrap:wrap}.entry-actions{width:100%;padding-left:66px}.entry-actions button{flex:1}.actions button{padding:16px 8px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>CLOCK</h1><div class="sub"></div></header>
+
+  <section class="card clock">
+    <div id="time">--:--:--</div>
+    <div id="date">Loading date...</div>
+    <div class="actions">
+      <button class="in" id="punchIn" disabled>IN</button>
+      <button class="out" id="punchOut" disabled>OUT</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="topline">
+      <h2>History</h2>
+      <button class="export" id="export">Export Excel (CSV)</button>
+    </div>
+    <div class="sync" id="syncStatus">Storage: <b>Connecting...</b></div>
+    <div id="history"><div class="empty">Loading records...</div></div>
+  </section>
+
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
+import {
+  getFirestore, collection, doc, getDocs, setDoc, deleteDoc, onSnapshot
+} from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyA9a3daWU8CeZnhuv6CxgvT7PfhRj2rniI",
+  authDomain: "bike-part-time-profit-tracker.firebaseapp.com",
+  projectId: "bike-part-time-profit-tracker",
+  storageBucket: "bike-part-time-profit-tracker.firebasestorage.app",
+  messagingSenderId: "1084490450846",
+  appId: "1:1084490450846:web:7c245da665354ba4ed388f"
+};
+
+const LOCAL_KEY = "punchclock_entries_v1";
+const COLLECTION_NAME = "punchClockRecords";
+const $ = id => document.getElementById(id);
+let db, entries = [], cloudReady = false, unsubscribe = null;
+let installPrompt = null;
+
+function localSave() {
+  localStorage.setItem(LOCAL_KEY, JSON.stringify(entries));
+}
+function readLocal() {
+  try {
+    const value = JSON.parse(localStorage.getItem(LOCAL_KEY) || "[]");
+    return Array.isArray(value) ? value : [];
+  } catch { return []; }
+}
+function setStatus(message) {
+  $("syncStatus").innerHTML = `Storage: <b>${message}</b>`;
+}
+function makeDateTime(timestamp) {
+  const d = new Date(timestamp);
+  return {
+    date: d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"),
+    time: d.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"})
+  };
+}
+function formatDate(dateString) {
+  const [y,m,d] = dateString.split("-").map(Number);
+  return new Date(y,m-1,d).toLocaleDateString([], {weekday:"long",year:"numeric",month:"long",day:"numeric"});
+}
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+}
+function sortEntries() {
+  entries.sort((a,b) => Number(b.timestamp) - Number(a.timestamp));
+}
+function render() {
+  sortEntries();
+  const host = $("history");
+  if (!entries.length) {
+    host.innerHTML = '<div class="empty">No punches recorded yet.</div>';
+    return;
+  }
+  // Display only the 2 newest punches. All records remain in memory,
+  // local storage, and Firebase; CSV export still includes every record.
+  const groups = new Map();
+  const latestEntries = entries.slice(0, 2);
+  for (const item of latestEntries) {
+    const date = item.date || makeDateTime(Number(item.timestamp)||Date.now()).date;
+    if (!groups.has(date)) groups.set(date, []);
+    groups.get(date).push(item);
+  }
+  host.innerHTML = [...groups.entries()].map(([date, items]) => `
+    <div class="day">
+      <div class="day-title">${escapeHtml(formatDate(date))}</div>
+      ${items.map(item => {
+        const time = item.time || makeDateTime(Number(item.timestamp)||Date.now()).time;
+        return `<div class="entry">
+          <span class="pill ${item.type === "IN" ? "IN" : "OUT"}">${item.type === "IN" ? "IN" : "OUT"}</span>
+          <div class="entry-info">
+            <div class="entry-time">${escapeHtml(time)}</div>
+            <div class="entry-meta">Punch record</div>
+          </div>
+          <div class="entry-actions">
+            <button class="edit" data-action="edit" data-id="${escapeHtml(item.id)}">Edit</button>
+            <button class="delete" data-action="delete" data-id="${escapeHtml(item.id)}">Delete</button>
+          </div>
+        </div>`;
+      }).join("")}
+    </div>`).join("");
+}
+async function saveRecord(record) {
+  const index = entries.findIndex(x => x.id === record.id);
+  if (index >= 0) entries[index] = record; else entries.push(record);
+  localSave(); render();
+  if (cloudReady) {
+    try {
+      await setDoc(doc(db, COLLECTION_NAME, record.id), record);
+      setStatus("Synced to cloud");
+    } catch (error) {
+      console.error(error); setStatus("Cloud save failed — local copy kept");
+      alert("Could not save to Firebase:\n\n" + error.message);
+    }
+  }
+}
+async function punch(type) {
+  if (!cloudReady) return;
+  const timestamp = Date.now();
+  const dt = makeDateTime(timestamp);
+  const record = {id: crypto.randomUUID(), type, timestamp, date:dt.date, time:dt.time, createdAt:timestamp};
+  $("punchIn").disabled = $("punchOut").disabled = true;
+  await saveRecord(record);
+  $("punchIn").disabled = $("punchOut").disabled = false;
+}
+async function editRecord(id) {
+  const record = entries.find(x => x.id === id);
+  if (!record) return;
+  const type = prompt("Edit punch type (IN or OUT):", record.type);
+  if (type === null) return;
+  const normalized = type.trim().toUpperCase();
+  if (!["IN","OUT"].includes(normalized)) { alert("Enter IN or OUT only."); return; }
+  const current = new Date(Number(record.timestamp));
+  const dateText = prompt("Edit date (YYYY-MM-DD):", record.date || makeDateTime(record.timestamp).date);
+  if (dateText === null) return;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateText)) { alert("Date must be in YYYY-MM-DD format."); return; }
+  const timeText = prompt("Edit time (24-hour HH:MM):", `${String(current.getHours()).padStart(2,"0")}:${String(current.getMinutes()).padStart(2,"0")}`);
+  if (timeText === null) return;
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(timeText)) { alert("Time must be in 24-hour HH:MM format."); return; }
+  const [year,month,day] = dateText.split("-").map(Number);
+  const [hour,minute] = timeText.split(":").map(Number);
+  const timestamp = new Date(year,month-1,day,hour,minute,0).getTime();
+  const updated = {...record,type:normalized,date:dateText,time:new Date(timestamp).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"}),timestamp};
+  await saveRecord(updated);
+}
+async function removeRecord(id) {
+  const record = entries.find(x => x.id === id);
+  if (!record || !confirm(`Delete this ${record.type} punch record?`)) return;
+  entries = entries.filter(x => x.id !== id);
+  localSave(); render();
+  if (cloudReady) {
+    try { await deleteDoc(doc(db,COLLECTION_NAME,id)); setStatus("Synced to cloud"); }
+    catch(error) { console.error(error); setStatus("Cloud delete failed"); alert("Firebase delete error:\n\n"+error.message); }
+  }
+}
+$("history").addEventListener("click", event => {
+  const button = event.target.closest("button[data-action]");
+  if (!button) return;
+  if (button.dataset.action === "edit") editRecord(button.dataset.id);
+  if (button.dataset.action === "delete") removeRecord(button.dataset.id);
+});
+$("punchIn").addEventListener("click", () => punch("IN"));
+$("punchOut").addEventListener("click", () => punch("OUT"));
+
+function exportCSV() {
+  const rows = [["Date","Time","Type"]];
+  [...entries].sort((a,b)=>Number(a.timestamp)-Number(b.timestamp)).forEach(r => rows.push([r.date,r.time,r.type]));
+  const csv = "\uFEFF" + rows.map(row => row.map(v => `"${String(v??"").replace(/"/g,'""')}"`).join(",")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8"}));
+  const a = document.createElement("a"); a.href=url; a.download="Punch_Clock_Attendance.csv";
+  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+}
+$("export").addEventListener("click",exportCSV);
+
+function tick() {
+  const now = new Date();
+  $("time").textContent = now.toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"});
+  $("date").textContent = now.toLocaleDateString([], {weekday:"long",year:"numeric",month:"long",day:"numeric"});
+}
+tick(); setInterval(tick,1000);
+entries = readLocal(); render(); setStatus("Connecting...");
+
+async function initializeCloud() {
+  try {
+    const app = initializeApp(firebaseConfig);
+    db = getFirestore(app);
+    const recordsRef = collection(db,COLLECTION_NAME);
+    const snapshot = await getDocs(recordsRef);
+    if (snapshot.empty && entries.length) {
+      setStatus("Uploading local records...");
+      for (const record of entries) await setDoc(doc(db,COLLECTION_NAME,record.id),record);
+    } else if (!snapshot.empty) {
+      entries = snapshot.docs.map(d => ({id:d.id,...d.data()}));
+      localSave(); render();
+    }
+    cloudReady = true;
+    $("punchIn").disabled = $("punchOut").disabled = false;
+    unsubscribe = onSnapshot(recordsRef, snap => {
+      entries = snap.docs.map(d => ({id:d.id,...d.data()}));
+      localSave(); render(); setStatus("Synced to cloud");
+    }, error => {
+      console.error(error); setStatus("Offline / cloud error");
+    });
+  } catch(error) {
+    console.error(error);
+    setStatus("Local only — Firebase connection failed");
+    $("punchIn").disabled = $("punchOut").disabled = false;
+    alert("Firebase connection error:\n\n" + error.message + "\n\nCheck Firestore rules and internet connection.");
+  }
+}
+initializeCloud();
+
+window.addEventListener("beforeinstallprompt", event => {
+  event.preventDefault(); installPrompt = event; $("installBtn").style.display = "block";
+});
+$("installBtn").addEventListener("click", async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; $("installBtn").style.display = "none";
+});
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(err => console.warn("Service worker:",err)));
+}
+</script>
+</body>
+</html>
