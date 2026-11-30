@@ -144,7 +144,6 @@ button:disabled{opacity:.45;cursor:not-allowed}
 </head>
 
 <body>
-
 <div class="wrap">
 
   <header>
@@ -178,9 +177,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 
 <script type="module">
 
-import {
-  initializeApp
-} from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
+import { initializeApp } from
+"https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
 
 import {
   getFirestore,
@@ -189,7 +187,8 @@ import {
   getDocs,
   setDoc,
   onSnapshot
-} from "https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
+} from
+"https://www.gstatic.com/firebasejs/12.17.1/firebase-firestore.js";
 
 
 /* FIREBASE CONFIGURATION */
@@ -220,10 +219,7 @@ let cloudReady = false;
 /* LOCAL STORAGE */
 
 function localSave(){
-  localStorage.setItem(
-    LOCAL_KEY,
-    JSON.stringify(entries)
-  );
+  localStorage.setItem(LOCAL_KEY,JSON.stringify(entries));
 }
 
 function readLocal(){
@@ -248,16 +244,18 @@ function setStatus(message){
 }
 
 
-/* INDIA DATE AND TIME */
+/* FIXED INDIA DATE AND TIME FORMAT */
 
 function makeDateTime(timestamp){
 
-  const dateParts = new Intl.DateTimeFormat("en-US",{
+  const dateObject = new Date(Number(timestamp));
+
+  const dateParts = new Intl.DateTimeFormat("en-IN",{
     timeZone:TIME_ZONE,
     year:"numeric",
     month:"2-digit",
     day:"2-digit"
-  }).formatToParts(new Date(timestamp));
+  }).formatToParts(dateObject);
 
   const values = {};
 
@@ -275,8 +273,8 @@ function makeDateTime(timestamp){
     hour:"2-digit",
     minute:"2-digit",
     second:"2-digit",
-    hour12:true
-  }).format(new Date(timestamp));
+    hourCycle:"h12"
+  }).format(dateObject);
 
   return {date,time};
 }
@@ -291,7 +289,7 @@ function sortEntries(){
 }
 
 
-/* NO HISTORY TABLE ON CLOCK PAGE */
+/* NO HISTORY DISPLAY ON CLOCK PAGE */
 
 function render(){
   sortEntries();
@@ -399,7 +397,7 @@ function tick(){
       hour:"2-digit",
       minute:"2-digit",
       second:"2-digit",
-      hour12:true
+      hourCycle:"h12"
     }).format(now);
 
   $("date").textContent =
@@ -414,7 +412,6 @@ function tick(){
 }
 
 tick();
-
 setInterval(tick,1000);
 
 
@@ -476,6 +473,8 @@ async function initializeCloud(){
 
     }
 
+
+    /* ENABLE PUNCH BUTTONS */
 
     cloudReady = true;
 
@@ -552,6 +551,5 @@ if("serviceWorker" in navigator){
 }
 
 </script>
-
 </body>
 </html>
