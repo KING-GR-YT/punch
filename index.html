@@ -6,9 +6,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#10131b">
 <title>Clock</title>
-<link rel="icon" type="image/svg+xml" href="icon.svg">
-<link rel="apple-touch-icon" href="icon.svg">
-<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="./icon.svg">
+<link rel="apple-touch-icon" href="./icon.svg">
+<link rel="manifest" href="./manifest.json">
 
 <style>
 :root{
@@ -72,7 +72,7 @@ h1{
 }
 
 #time{
-  font-size:clamp(42px,10vw,66px);
+  font-size:clamp(38px,9vw,66px);
   font-weight:800;
   letter-spacing:2px;
   font-variant-numeric:tabular-nums
@@ -119,9 +119,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
   color:var(--muted)
 }
 
-.sync b{
-  color:var(--yellow)
-}
+.sync b{color:var(--yellow)}
 
 .history-link{
   display:block;
@@ -154,7 +152,6 @@ button:disabled{opacity:.45;cursor:not-allowed}
     <div class="sub"></div>
   </header>
 
-  <!-- CLOCK SECTION -->
   <section class="card clock">
 
     <div id="time">--:--:--</div>
@@ -171,9 +168,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 
   </section>
 
-  <!-- HISTORY PAGE LINK -->
   <section class="card">
-    <a href="history1.html" class="history-link">
+    <a href="./history.html" class="history-link">
       VIEW HISTORY
     </a>
   </section>
@@ -182,7 +178,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
 
 <script type="module">
 
-import { initializeApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
+import {
+  initializeApp
+} from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
 
 import {
   getFirestore,
@@ -210,6 +208,7 @@ const firebaseConfig = {
 
 const LOCAL_KEY = "punchclock_entries_v1";
 const COLLECTION_NAME = "punchClockRecords";
+const TIME_ZONE = "Asia/Kolkata";
 
 const $ = id => document.getElementById(id);
 
@@ -221,13 +220,20 @@ let cloudReady = false;
 /* LOCAL STORAGE */
 
 function localSave(){
-  localStorage.setItem(LOCAL_KEY,JSON.stringify(entries));
+  localStorage.setItem(
+    LOCAL_KEY,
+    JSON.stringify(entries)
+  );
 }
 
 function readLocal(){
   try{
-    const value = JSON.parse(localStorage.getItem(LOCAL_KEY) || "[]");
+    const value = JSON.parse(
+      localStorage.getItem(LOCAL_KEY) || "[]"
+    );
+
     return Array.isArray(value) ? value : [];
+
   }catch{
     return [];
   }
@@ -237,49 +243,68 @@ function readLocal(){
 /* FIREBASE STATUS */
 
 function setStatus(message){
-  $("syncStatus").innerHTML = `Storage: <b>${message}</b>`;
+  $("syncStatus").innerHTML =
+    `Storage: <b>${message}</b>`;
 }
 
 
-/* DATE AND TIME */
+/* INDIA DATE AND TIME */
 
 function makeDateTime(timestamp){
-  const d = new Date(timestamp);
 
-  return {
-    date:
-      d.getFullYear() + "-" +
-      String(d.getMonth()+1).padStart(2,"0") + "-" +
-      String(d.getDate()).padStart(2,"0"),
+  const dateParts = new Intl.DateTimeFormat("en-US",{
+    timeZone:TIME_ZONE,
+    year:"numeric",
+    month:"2-digit",
+    day:"2-digit"
+  }).formatToParts(new Date(timestamp));
 
-    time: d.toLocaleTimeString([],{
-      hour:"2-digit",
-      minute:"2-digit",
-      second:"2-digit"
-    })
-  };
+  const values = {};
+
+  dateParts.forEach(part=>{
+    values[part.type] = part.value;
+  });
+
+  const date =
+    values.year + "-" +
+    values.month + "-" +
+    values.day;
+
+  const time = new Intl.DateTimeFormat("en-US",{
+    timeZone:TIME_ZONE,
+    hour:"2-digit",
+    minute:"2-digit",
+    second:"2-digit",
+    hour12:true
+  }).format(new Date(timestamp));
+
+  return {date,time};
 }
 
 
 /* SORT RECORDS */
 
 function sortEntries(){
-  entries.sort((a,b)=>Number(b.timestamp)-Number(a.timestamp));
+  entries.sort((a,b)=>
+    Number(b.timestamp)-Number(a.timestamp)
+  );
 }
 
 
-/* NO HISTORY DISPLAY ON CLOCK PAGE */
+/* NO HISTORY TABLE ON CLOCK PAGE */
 
 function render(){
   sortEntries();
 }
 
 
-/* SAVE PUNCH RECORD */
+/* SAVE RECORD */
 
 async function saveRecord(record){
 
-  const index = entries.findIndex(x=>x.id===record.id);
+  const index = entries.findIndex(
+    x=>x.id===record.id
+  );
 
   if(index>=0){
     entries[index] = record;
@@ -308,7 +333,7 @@ async function saveRecord(record){
       setStatus("Cloud save failed — local copy kept");
 
       alert(
-        "Could not save to Firebase:\n\n" +
+        "Could not save to Firebase:\n\n"+
         error.message
       );
 
@@ -362,26 +387,30 @@ $("punchOut").addEventListener("click",()=>{
 });
 
 
-/* LIVE CLOCK */
+/* LIVE CLOCK - INDIA TIME */
 
 function tick(){
 
   const now = new Date();
 
   $("time").textContent =
-    now.toLocaleTimeString([],{
+    new Intl.DateTimeFormat("en-US",{
+      timeZone:TIME_ZONE,
       hour:"2-digit",
       minute:"2-digit",
-      second:"2-digit"
-    });
+      second:"2-digit",
+      hour12:true
+    }).format(now);
 
   $("date").textContent =
-    now.toLocaleDateString([],{
+    new Intl.DateTimeFormat("en-US",{
+      timeZone:TIME_ZONE,
       weekday:"long",
       year:"numeric",
       month:"long",
       day:"numeric"
-    });
+    }).format(now);
+
 }
 
 tick();
@@ -408,7 +437,10 @@ async function initializeCloud(){
 
     db = getFirestore(app);
 
-    const recordsRef = collection(db,COLLECTION_NAME);
+    const recordsRef = collection(
+      db,
+      COLLECTION_NAME
+    );
 
     const snapshot = await getDocs(recordsRef);
 
@@ -440,13 +472,10 @@ async function initializeCloud(){
       }));
 
       localSave();
-
       render();
 
     }
 
-
-    /* ENABLE PUNCH BUTTONS */
 
     cloudReady = true;
 
@@ -467,7 +496,6 @@ async function initializeCloud(){
         }));
 
         localSave();
-
         render();
 
         setStatus("Synced to cloud");
@@ -493,8 +521,8 @@ async function initializeCloud(){
     $("punchOut").disabled = false;
 
     alert(
-      "Firebase connection error:\n\n" +
-      error.message +
+      "Firebase connection error:\n\n"+
+      error.message+
       "\n\nCheck Firestore rules and internet connection."
     );
 
@@ -513,8 +541,11 @@ if("serviceWorker" in navigator){
 
   window.addEventListener("load",()=>{
 
-    navigator.serviceWorker.register("./sw.js")
-      .catch(err=>console.warn("Service worker:",err));
+    navigator.serviceWorker
+      .register("./sw.js")
+      .catch(error=>
+        console.warn("Service worker:",error)
+      );
 
   });
 
