@@ -352,13 +352,26 @@ function getIndiaDate(timestamp){
 
 function getIndiaTime(timestamp){
 
-  return new Intl.DateTimeFormat("en-US",{
+  const parts = new Intl.DateTimeFormat("en-US",{
     timeZone:TIME_ZONE,
     hour:"2-digit",
     minute:"2-digit",
     second:"2-digit",
-    hour12:true
-  }).format(new Date(timestamp));
+    hourCycle:"h12"
+  }).formatToParts(new Date(Number(timestamp)));
+
+  const values = {};
+  parts.forEach(part=>{
+    values[part.type] = part.value;
+  });
+
+  // Build the display explicitly so every device uses HH:MM:SS AM/PM.
+  return (
+    values.hour + ":" +
+    values.minute + ":" +
+    values.second + " " +
+    String(values.dayPeriod || "").toUpperCase()
+  ).trim();
 }
 
 
@@ -427,11 +440,31 @@ function getRecordTime(item){
 
   const timestamp = Number(item.timestamp);
 
+  // Prefer the saved timestamp. It is timezone-independent and is
+  // formatted as India time for both old and new records.
   if(Number.isFinite(timestamp) && timestamp > 0){
     return getIndiaTime(timestamp);
   }
 
-  return item.time || "--";
+  // Fallback for older records that do not contain a timestamp:
+  // convert a stored 24-hour HH:MM[:SS] value to 12-hour AM/PM.
+  const stored = String(item.time || "").trim();
+  const match = stored.match(/^(\\d{1,2}):(\\d{2})(?::(\\d{2}))?$/);
+
+  if(match){
+    let hour = Number(match[1]);
+    const minute = match[2];
+    const second = match[3] || "00";
+    const period = hour >= 12 ? "PM" : "AM";
+    hour = hour % 12 || 12;
+
+    return (
+      String(hour).padStart(2,"0") + ":" +
+      minute + ":" + second + " " + period
+    );
+  }
+
+  return stored || "--";
 }
 
 
