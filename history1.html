@@ -5,7 +5,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#10131b">
-<title>Clock - Attendance History</title>
+<title>Clock - History</title>
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon.svg">
 <link rel="manifest" href="manifest.json">
@@ -147,6 +147,11 @@ button:disabled{
 .pill.OUT{
   background:#ff626d20;
   color:var(--red)
+}
+
+.pill.LEAVE{
+  background:#ffd43b20;
+  color:var(--yellow)
 }
 
 .entry-info{
@@ -506,7 +511,7 @@ function render(){
   if(!entries.length){
 
     host.innerHTML =
-      '<div class="empty">No punches recorded yet.</div>';
+      '<div class="empty">No attendance records yet.</div>';
 
     return;
   }
@@ -542,8 +547,11 @@ function render(){
 
         const time = getRecordTime(item);
 
-        const type =
-          item.type === "IN" ? "IN" : "OUT";
+        const type = ["IN","OUT","LEAVE"].includes(
+          String(item.type || "").toUpperCase()
+        )
+          ? String(item.type).toUpperCase()
+          : "OUT";
 
         return `
 
@@ -653,7 +661,7 @@ async function editRecord(id){
 
 
   const type = prompt(
-    "Edit punch type (IN or OUT):",
+    "Edit record type (IN, OUT, or LEAVE):",
     record.type
   );
 
@@ -661,9 +669,9 @@ async function editRecord(id){
 
   const normalized = type.trim().toUpperCase();
 
-  if(!["IN","OUT"].includes(normalized)){
+  if(!["IN","OUT","LEAVE"].includes(normalized)){
 
-    alert("Enter IN or OUT only.");
+    alert("Enter IN, OUT, or LEAVE only.");
 
     return;
   }
