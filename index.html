@@ -72,7 +72,7 @@ h1{
 }
 
 #time{
-  font-size:clamp(42px,10vw,66px);
+  font-size:clamp(38px,9vw,66px);
   font-weight:800;
   letter-spacing:2px;
   font-variant-numeric:tabular-nums
@@ -86,7 +86,7 @@ h1{
 
 .actions{
   display:grid;
-  grid-template-columns:1fr 1fr;
+  grid-template-columns:repeat(3,1fr);
   gap:12px;
   margin-top:24px
 }
@@ -112,6 +112,11 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .out{
   background:var(--red);
   color:#23070a
+}
+
+.leave{
+  background:var(--yellow);
+  color:#171300
 }
 
 .sync{
@@ -140,7 +145,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:520px){
   .wrap{padding:16px 12px 36px}
   .card{padding:16px}
-  .actions button{padding:16px 8px}
+  .actions{gap:8px}
+  .actions button{padding:16px 5px;font-size:14px}
 }
 </style>
 </head>
@@ -163,6 +169,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
     <div class="actions">
       <button class="in" id="punchIn" disabled>IN</button>
       <button class="out" id="punchOut" disabled>OUT</button>
+      <button class="leave" id="punchLeave" disabled>LEAVE</button>
     </div>
 
     <div class="sync" id="syncStatus" style="margin-top:18px;">
@@ -210,6 +217,7 @@ const firebaseConfig = {
 
 const LOCAL_KEY = "punchclock_entries_v1";
 const COLLECTION_NAME = "punchClockRecords";
+const TIME_ZONE = "Asia/Kolkata";
 
 const $ = id => document.getElementById(id);
 
@@ -241,22 +249,60 @@ function setStatus(message){
 }
 
 
-/* DATE AND TIME */
+/* INDIA DATE AND TIME */
 
 function makeDateTime(timestamp){
+
   const d = new Date(timestamp);
+
+  const dateParts = new Intl.DateTimeFormat("en-US",{
+    timeZone:TIME_ZONE,
+    year:"numeric",
+    month:"2-digit",
+    day:"2-digit"
+  }).formatToParts(d);
+
+  const dateValues = {};
+
+  dateParts.forEach(part=>{
+    dateValues[part.type] = part.value;
+  });
+
+  const timeParts = new Intl.DateTimeFormat("en-US",{
+    timeZone:TIME_ZONE,
+    hour:"2-digit",
+    minute:"2-digit",
+    second:"2-digit",
+    hour12:true
+  }).formatToParts(d);
+
+  const timeValues = {};
+
+  timeParts.forEach(part=>{
+    timeValues[part.type] = part.value;
+  });
+
+  const time =
+    timeValues.hour + ":" +
+    timeValues.minute + ":" +
+    timeValues.second + " " +
+    timeValues.dayPeriod.toUpperCase();
+
+  const displayDate = new Intl.DateTimeFormat("en-US",{
+    timeZone:TIME_ZONE,
+    weekday:"long",
+    year:"numeric",
+    month:"long",
+    day:"numeric"
+  }).format(d);
 
   return {
     date:
-      d.getFullYear() + "-" +
-      String(d.getMonth()+1).padStart(2,"0") + "-" +
-      String(d.getDate()).padStart(2,"0"),
-
-    time: d.toLocaleTimeString([],{
-      hour:"2-digit",
-      minute:"2-digit",
-      second:"2-digit"
-    })
+      dateValues.year + "-" +
+      dateValues.month + "-" +
+      dateValues.day,
+    time,
+    displayDate
   };
 }
 
@@ -275,7 +321,7 @@ function render(){
 }
 
 
-/* SAVE PUNCH RECORD */
+/* SAVE RECORD TO LOCAL AND FIREBASE */
 
 async function saveRecord(record){
 
@@ -317,7 +363,7 @@ async function saveRecord(record){
 }
 
 
-/* IN / OUT PUNCH */
+/* IN / OUT / LEAVE PUNCH */
 
 async function punch(type){
 
@@ -335,8 +381,13 @@ async function punch(type){
     createdAt:timestamp
   };
 
-  $("punchIn").disabled = true;
-  $("punchOut").disabled = true;
+  const buttons = [
+    $("punchIn"),
+    $("punchOut"),
+    $("punchLeave")
+  ];
+
+  buttons.forEach(button=>button.disabled=true);
 
   try{
 
@@ -344,8 +395,9 @@ async function punch(type){
 
   }finally{
 
-    $("punchIn").disabled = false;
-    $("punchOut").disabled = false;
+    buttons.forEach(button=>{
+      button.disabled=false;
+    });
 
   }
 }
@@ -361,27 +413,21 @@ $("punchOut").addEventListener("click",()=>{
   punch("OUT");
 });
 
+$("punchLeave").addEventListener("click",()=>{
+  if(confirm("Are you sure you want to mark LEAVE?")){
+    punch("LEAVE");
+  }
+});
 
-/* LIVE CLOCK */
+
+/* LIVE CLOCK - INDIA 12-HOUR FORMAT */
 
 function tick(){
 
-  const now = new Date();
+  const dt = makeDateTime(Date.now());
 
-  $("time").textContent =
-    now.toLocaleTimeString([],{
-      hour:"2-digit",
-      minute:"2-digit",
-      second:"2-digit"
-    });
-
-  $("date").textContent =
-    now.toLocaleDateString([],{
-      weekday:"long",
-      year:"numeric",
-      month:"long",
-      day:"numeric"
-    });
+  $("time").textContent = dt.time;
+  $("date").textContent = dt.displayDate;
 }
 
 tick();
@@ -452,6 +498,7 @@ async function initializeCloud(){
 
     $("punchIn").disabled = false;
     $("punchOut").disabled = false;
+    $("punchLeave").disabled = false;
 
 
     /* REAL-TIME FIREBASE SYNC */
@@ -491,6 +538,7 @@ async function initializeCloud(){
 
     $("punchIn").disabled = false;
     $("punchOut").disabled = false;
+    $("punchLeave").disabled = false;
 
     alert(
       "Firebase connection error:\n\n" +
@@ -511,10 +559,22 @@ initializeCloud();
 
 if("serviceWorker" in navigator){
 
-  window.addEventListener("load",()=>{
+  window.addEventListener("load",async()=>{
 
-    navigator.serviceWorker.register("./sw.js")
-      .catch(err=>console.warn("Service worker:",err));
+    try{
+
+      const registration = await navigator.serviceWorker.register(
+        "./sw.js",
+        {updateViaCache:"none"}
+      );
+
+      await registration.update();
+
+    }catch(error){
+
+      console.warn("Service worker:",error);
+
+    }
 
   });
 
